@@ -193,8 +193,8 @@ def main():
         #     cv2.putText(frame, f"{classname}", (5, (40 + index * 40)), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 3, cv2.LINE_AA)
         if "Person" in detection_results.keys():
             # If it detects not OK
-            not_safe_list = [i for i in detection_results.keys() if (i in config.not_ok_mapping.values())]
-            return len(not_safe_list) > 0
+            safe_list = [i for i in detection_results.keys() if (i in config.ok_mapping.values())]
+            return len(safe_list) == 0
         else:
             return None
         

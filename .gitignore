@@ -12,3 +12,5 @@ dlib-*/
 __pycache__/
 
 venv*/
+
+current_worker.jpg

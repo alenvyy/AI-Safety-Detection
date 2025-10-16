@@ -98,8 +98,7 @@ ok_mapping = {
     1: "Gloves",
     2: "Vest",
     3: "Boots",
-    4: "Goggles",
-    6: "Person"
+    4: "Goggles"
 }
 
 not_ok_mapping = {
@@ -110,7 +109,9 @@ not_ok_mapping = {
     10: "No Boots"
 }
 
-all_mapping = ok_mapping | not_ok_mapping
+all_mapping = ok_mapping | not_ok_mapping | {
+    6: "Person"
+}
 
 
 # ==============================
