@@ -1,0 +1,14 @@
+# Results
+runs/
+
+# Dataset
+dataset/
+dataset-apd/
+dataset-tired/
+Drowsiness-train/
+
+# Others
+dlib-*/
+__pycache__/
+
+venv*/

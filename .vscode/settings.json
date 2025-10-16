@@ -1,0 +1,5 @@
+{
+    "python.analysis.extraPaths": [
+        "./dlib-20.0/build/lib.win-amd64-cpython-311"
+    ]
+}
