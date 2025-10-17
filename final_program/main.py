@@ -7,12 +7,6 @@ import config
 import telegram_sender
 import atexit
 
-class SafetyDetectionResult:
-    def __init__(self, label_code: int, confidences: float):
-        self.label: str = config.all_mapping[label_code]
-        self.confidences: float = confidences
-        self.is_safe: bool = label_code in config.ok_mapping.keys()
-        
         
 # Useful functions
 def blend_png(png: cv2.Mat | numpy.ndarray[Any, numpy.dtype[numpy.integer[Any] | numpy.floating[Any]]], bg: cv2.Mat | numpy.ndarray[Any, numpy.dtype[numpy.integer[Any] | numpy.floating[Any]]], x: int, y: int):
@@ -55,7 +49,7 @@ def main():
     cap.set(4, config.VIDEO_RESOLUTION[1])
 
     # AI Functions
-    def detect_drowsiness(raw_frame: cv2.Mat) -> bool | None:
+    def detect_tired(raw_frame: cv2.Mat) -> bool | None:
         # Set global
         global pitch_start
         global last_landmarks_for_movement
@@ -75,6 +69,8 @@ def main():
         results = config.face_mesh.process(rgb)
         status_msgs = {}
 
+        retval = None
+
         # If a face detected exists in the frame
         if results.multi_face_landmarks:
 
@@ -88,7 +84,6 @@ def main():
 
             # Eye closed timer logic
             now = time.time()
-            print(ear)
             if ear < config.EAR_THRESHOLD:
                 if eye_close_start is None:
                     eye_close_start = now
@@ -152,51 +147,56 @@ def main():
                 y += 30
 
 
-            cv2.imshow("Drowsiness Detection", frame)
 
             
             # If the indications of drowsiness is more than 2 (max 3)
             if len(status_msgs.keys()) >= 2 and 0 in status_msgs.keys():
                 # Detected tired
-                return True
-            
-            # If the indications of drowsiness is less than 2
-            return False
+                retval = True
+            else:
+                # If the indications of drowsiness is less than 2
+                retval = False
 
         else:
+            cv2.imshow("Drowsiness Detection", frame)
+
             # If no face detected
             eye_close_start = None
             pitch_start = None
-            return None
 
-    def detect_safety(raw_frame: cv2.Mat) -> bool | None:
+
+        cv2.imshow("Drowsiness Detection", frame)
+        return retval
+
+    def detect_safety(raw_frame: cv2.Mat) -> Tuple[bool | None, list[str], list[float]]:
         # Get the copy of frame in order to prevent accidental edits
         frame = raw_frame.copy()
         
         # Get the prediction results
-        results = config.safety_model.predict(frame, verbose=False)
+        results = config.safety_model.predict(frame, verbose=True)
 
         # Map detection results (labels and the confidence)
-        detection_results: dict[str, SafetyDetectionResult] = {}
+        detection_results: list[str] = []
+        detection_confidences: list[float] = []
         for box in results[0].boxes:
             conf = round(float(box.conf[0]), 2)
-            label = config.all_mapping[int(box.cls[0])]
-            detection_results[label] = SafetyDetectionResult(int(box.cls[0]), conf)
+
+            # Atleast 0.5 confidence
+            if conf < 0.5:
+                continue
             
-        # for index, classname in enumerate(list(confidences.keys())):
-        #     frame = cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 2)
-        #     conf = confidences[classname]
-        #     color = (0, 0, 255)
-        #     if classname in config.ok_mapping.values():
-        #         color = (0, 255, 0)
+            # Get the label and add to the detection results
+            label = config.all_mapping[int(box.cls[0])]
+            detection_results.append(label)
+            detection_confidences.append(conf)
 
         #     cv2.putText(frame, f"{classname}", (5, (40 + index * 40)), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 3, cv2.LINE_AA)
-        if "Person" in detection_results.keys():
+        if "Person" in detection_results:
             # If it detects not OK
-            safe_list = [i for i in detection_results.keys() if (i in config.ok_mapping.values())]
-            return len(safe_list) == 0
+            safe_list = [i for i in detection_results if (i in config.ok_mapping.values())]
+            return (len(safe_list) == 0, detection_results, detection_confidences)
         else:
-            return None
+            return (None, [], [])
         
     def detect_faces(raw_frame: cv2.Mat) -> list[Tuple[int, int, int, int]]:
         # Copy the raw frame
@@ -220,18 +220,16 @@ def main():
     
 
     # Load all of the used images for the icons
-    googles = cv2.imread("./assets/googles.png", cv2.IMREAD_UNCHANGED)
     helmet = cv2.imread("./assets/helmet.png", cv2.IMREAD_UNCHANGED)
-    boots = cv2.imread("./assets/boots.png", cv2.IMREAD_UNCHANGED)
     vest = cv2.imread("./assets/vest.png", cv2.IMREAD_UNCHANGED)
     gloves = cv2.imread("./assets/gloves.png", cv2.IMREAD_UNCHANGED)
+    vigilant = cv2.imread("./assets/vigilant.png",  cv2.IMREAD_UNCHANGED)
             
     icons = {
-        "Goggles": googles,
         "Helmet": helmet,
-        "Boots": boots,
         "Vest": vest,
-        "Gloves": gloves
+        "Gloves": gloves,
+        "Vigilant": vigilant
     }
     
     # While loop
@@ -253,43 +251,69 @@ def main():
         # Detect faces
         faces = detect_faces(frame)
         
+        # If previously not detected safety error
+        is_unsafe, safety_detection_results, safety_detection_confidences = detect_safety(frame)
+        is_tired = detect_tired(frame)
+        # print(is_drowsiness)
+        
+        # --------
+        # Trigger
+        # --------
+        # If the worker is currently not wearing safety equipment and tired
+        if is_tired and is_unsafe:
+            # If the time is right (prevent spamming) and its the same face
+            if time.time() - last_time_telegram > config.DELAY_BETWEEN_TELEGRAM and not previous_not_safe_detected:
+                # Send warning through telegram
+                print("[WARN] Send warning to telegram!")
+
+                # Run a function to send warning through telegram from different thread
+                t = threading.Thread(target=telegram_sender.send_warning, args=(raw_frame,), daemon=False)
+                t.start()
+
+                # Update the parameters to prevent spamming
+                last_time_telegram = time.time()
+                previous_not_safe_detected = True
+        
+        # ---------
+        # Show Icons
+        # ---------
+            
+        for icon_index, icon_name in enumerate(list(icons.keys())):
+            # Get the icon image data
+            icon = icons[icon_name]
+
+            # Set the position of the icon
+            x, y = 50, 50 + (icon_index * config.ICON_GAP)
+
+            # Set the center of position
+            x_center, y_center = x - (icon.shape[0] // 2), y - (icon.shape[1] // 2)
+
+            # Check if the label is active
+            if icon_name in safety_detection_results:
+                safety_index = safety_detection_results.index(icon_name)
+
+                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 255, 0), -1)
+                cv2.putText(frame, f"{str(round(safety_detection_confidences[safety_index] * 100, 2))[:5]}%", (x + 65, y), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 1)
+            elif icon_name == "Vigilant" and not is_tired:
+                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 255, 0), -1)
+            else:
+                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 0, 255), -1)
+            
+            # Blend PNG icon
+            blend_png(icon, frame, x_center, y_center)
+        
+        
         # If there's face
         if len(faces) > 0:
-            # If previously not detected safety error
-            is_not_safe = detect_safety(frame)
-            is_drowsiness = detect_drowsiness(frame)
-            # print(is_drowsiness)
-
-            # If detected not wearing safety equipment
-            if is_not_safe:
-                frame = cv2.putText(frame, "NOT SAFE DETECTED!", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-                
-            # If detected tiredness or drowsiness
-            if is_drowsiness:
-                frame = cv2.putText(frame, "TIRED DETECTED!", (20, 80 if is_not_safe else 40), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-                
-            # If the worker is currently not wearing safety equipment and tired
-            if is_drowsiness and is_not_safe:
-                # If the time is right (prevent spamming) and its the same face
-                if time.time() - last_time_telegram > config.DELAY_BETWEEN_TELEGRAM and not previous_not_safe_detected:
-                    # Send warning through telegram
-                    print("[WARN] Send warning to telegram!")
-
-                    # Run a function to send warning through telegram from different thread
-                    t = threading.Thread(target=telegram_sender.send_warning, args=(raw_frame,), daemon=False)
-                    t.start()
-
-                    # Update the parameters to prevent spamming
-                    last_time_telegram = time.time()
-                    previous_not_safe_detected = True
-                
-            
+            # --------
+            # Show Face Bounding Boxes
+            # --------
             # Iterate each detected faces
             for face in faces:
                 x1, y1, x2, y2 = face
                 frame = cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 0), 3)
                 raw_frame = cv2.rectangle(raw_frame, (x1, y1), (x2, y2), (0, 0, 0), 3)
-
+            
         else:
             if previous_not_safe_detected:
                 print("[INFO] Ready to check the next person!")

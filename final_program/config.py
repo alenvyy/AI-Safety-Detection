@@ -36,9 +36,9 @@ ICON_GAP = 90
 # -------------------------
 # AI Configuration
 # -------------------------
-EAR_THRESHOLD = 0.47        # jika EAR < threshold => mata "tertutup" (the higher this value, the more sensitive it detects drowsiness) [default: 0.4 - 0.45]
-EAR_CONSEC_FRAMES = 10       # berapa frame berturut-turut (dengan FPS ~30 => ~0.5 s) -> gunakan timer di script (the lower this value, the more sensitive it detects drowsiness) [default: frame / 2]
-EYE_CLOSED_SECONDS = 3.0    # jika mata tertutup lebih dari ini => ANTI-SLEEP trigger (the lower this value, the more sensitive it detects drowsiness) [default: 1 - 2]
+EAR_THRESHOLD = 0.475        # jika EAR < threshold => mata "tertutup" (the higher this value, the more sensitive it detects drowsiness) [default: 0.4 - 0.45]
+EAR_CONSEC_FRAMES = 5       # berapa frame berturut-turut (dengan FPS ~30 => ~0.5 s) -> gunakan timer di script (the lower this value, the more sensitive it detects drowsiness) [default: frame / 2]
+EYE_CLOSED_SECONDS = 2.0    # jika mata tertutup lebih dari ini => ANTI-SLEEP trigger (the lower this value, the more sensitive it detects drowsiness) [default: 1 - 2]
 
 PITCH_THRESHOLD_DEG = 30.0   # pitch (derajat) ke bawah => menunduk/lelah (the lower this value, the more sensitive it detects drowsiness) [default: 15-20]
 PITCH_CONSEC_SECONDS = 2.5   # berapa detik berturut2 pitch melewati threshold => flag (the lower this value, the more sensitive it detect drowsiness) [default: 0.25 - 0.5]
