@@ -173,7 +173,7 @@ def main():
         frame = raw_frame.copy()
         
         # Get the prediction results
-        results = config.safety_model.predict(frame, verbose=True)
+        results = config.safety_model.predict(frame, verbose=False)
 
         # Map detection results (labels and the confidence)
         detection_results: list[str] = []
@@ -254,12 +254,17 @@ def main():
         # If previously not detected safety error
         is_unsafe, safety_detection_results, safety_detection_confidences = detect_safety(frame)
         is_tired = detect_tired(frame)
-        # print(is_drowsiness)
         
         # --------
         # Trigger
         # --------
         # If the worker is currently not wearing safety equipment and tired
+        if is_unsafe:
+            cv2.putText(frame, "Detected Unsafe!", (config.VIDEO_RESOLUTION[0] - (15 * 16), 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 2)
+
+        if is_tired:
+            cv2.putText(frame, "Detected Tired!", (config.VIDEO_RESOLUTION[0] - (15 * 16), (80 if is_unsafe else 50)), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 2)
+
         if is_tired and is_unsafe:
             # If the time is right (prevent spamming) and its the same face
             if time.time() - last_time_telegram > config.DELAY_BETWEEN_TELEGRAM and not previous_not_safe_detected:
@@ -288,16 +293,22 @@ def main():
             # Set the center of position
             x_center, y_center = x - (icon.shape[0] // 2), y - (icon.shape[1] // 2)
 
-            # Check if the label is active
-            if icon_name in safety_detection_results:
-                safety_index = safety_detection_results.index(icon_name)
+            # Background Color
+            bg_color = (50, 0, 255)
 
-                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 255, 0), -1)
+            # Check if the label is active
+            if len(faces) == 0:
+                bg_color = (200, 200, 200)
+                
+            elif icon_name in safety_detection_results:
+                safety_index = safety_detection_results.index(icon_name)
                 cv2.putText(frame, f"{str(round(safety_detection_confidences[safety_index] * 100, 2))[:5]}%", (x + 65, y), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 1)
+                bg_color = (50, 255, 0)
+
             elif icon_name == "Vigilant" and not is_tired:
-                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 255, 0), -1)
-            else:
-                cv2.circle(frame, (x, y), config.ICON_RADIUS, (50, 0, 255), -1)
+                bg_color = (50, 255, 0)
+                
+            cv2.circle(frame, (x, y), config.ICON_RADIUS, bg_color, -1)
             
             # Blend PNG icon
             blend_png(icon, frame, x_center, y_center)
@@ -320,7 +331,7 @@ def main():
                 previous_not_safe_detected = False
 
         # Show the resulting frame
-        cv2.imshow("Gandul Tergandul", frame)
+        cv2.imshow("Safety Detection", frame)
         
         
         # Frame limiting

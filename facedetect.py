@@ -248,7 +248,7 @@ def main():
 
             # draw landmarks (overlay)
             mp_drawing.draw_landmarks(frame, results.multi_face_landmarks[0], mp_face_mesh.FACEMESH_TESSELATION,
-                                      mp_drawing.DrawingSpec(color=(0,255,0), thickness=1, circle_radius=1),
+                                      mp_drawing.DrawingSpec(color=(0,255,255), thickness=1, circle_radius=1),
                                       mp_drawing.DrawingSpec(color=(0,128,255), thickness=1, circle_radius=1))
 
         else:
